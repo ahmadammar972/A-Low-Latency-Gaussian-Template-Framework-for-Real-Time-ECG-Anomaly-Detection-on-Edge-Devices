@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ECG Anomaly Detection — Gaussian Template Framework</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Source+Sans+3:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --page:#ffffff;
+  --surf:#f7f6f3;
+  --surf2:#f0ede8;
+  --border:#ddd9d2;
+  --border2:#c9c5bc;
+  --text:#1c1917;
+  --text2:#57534e;
+  --text3:#a8a29e;
+  --navy:#1e3a5f;
+  --navy2:#2d5282;
+  --navy3:#ebf1f8;
+  --green:#166534;
+  --green2:#15803d;
+  --green3:#dcfce7;
+  --red:#991b1b;
+  --red2:#b91c1c;
+  --red3:#fef2f2;
+  --amber:#92400e;
+  --amber2:#b45309;
+  --amber3:#fffbeb;
+  --blue:#1d4ed8;
+  --blue3:#eff6ff;
+  --sans:'Source Sans 3',sans-serif;
+  --serif:'Lora',Georgia,serif;
+  --mono:'JetBrains Mono',monospace;
+}
+
+html{scroll-behavior:smooth;}
+body{background:var(--page);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.65;min-height:100vh;}
+
+/* ── NAV ── */
+nav{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);padding:0 2.5rem;display:flex;align-items:center;height:50px;}
+.nav-journal{font-family:var(--serif);font-size:13px;color:var(--navy);margin-right:2rem;white-space:nowrap;font-style:italic;}
+.nav-links{display:flex;gap:0;flex:1;}
+.nav-link{padding:0 13px;height:50px;display:flex;align-items:center;font-size:12px;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:color .18s,border-color .18s;text-decoration:none;letter-spacing:.01em;}
+.nav-link:hover{color:var(--text2);border-color:var(--border2);}
+.nav-link.active{color:var(--navy);border-color:var(--navy);}
+.nav-pill{margin-left:auto;font-size:11px;font-family:var(--mono);background:var(--green3);color:var(--green);border:1px solid #bbf7d0;padding:2px 10px;border-radius:3px;letter-spacing:.02em;}
+
+/* ── HEADER ── */
+.paper-header{max-width:860px;margin:0 auto;padding:3rem 2.5rem 2.5rem;border-bottom:2px solid var(--text);}
+.paper-kicker{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:.14em;text-transform:uppercase;margin-bottom:1rem;}
+.paper-title{font-family:var(--serif);font-size:clamp(22px,3.2vw,34px);line-height:1.2;color:var(--text);margin-bottom:1.25rem;font-weight:600;}
+.paper-abstract{font-size:13.5px;color:var(--text2);line-height:1.75;max-width:720px;font-style:italic;border-left:3px solid var(--border2);padding-left:1.25rem;}
+.paper-abstract b{font-style:normal;color:var(--text);font-weight:600;}
+
+/* ── METRICS ── */
+.metrics-strip{max-width:860px;margin:0 auto;padding:1.5rem 2.5rem;display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border-bottom:1px solid var(--border);}
+.m-cell{background:var(--page);padding:1.25rem 1rem;text-align:center;}
+.m-val{font-family:var(--serif);font-size:30px;font-weight:600;line-height:1;}
+.m-lbl{font-size:11px;color:var(--text3);margin-top:5px;line-height:1.4;letter-spacing:.01em;}
+.m-db{font-size:10px;color:var(--text3);margin-top:2px;font-style:italic;}
+
+/* ── LAYOUT ── */
+.page-body{max-width:860px;margin:0 auto;padding:0 2.5rem;}
+.section{padding:2.5rem 0;border-bottom:1px solid var(--border);}
+.section:last-child{border-bottom:none;}
+.sec-hdr{display:flex;align-items:baseline;gap:10px;margin-bottom:1.25rem;}
+.sec-num{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:.06em;}
+.sec-title{font-family:var(--serif);font-size:17px;font-weight:600;color:var(--text);}
+.sec-sub{font-size:13px;color:var(--text2);margin-bottom:1.25rem;line-height:1.6;}
+
+/* ── PANELS ── */
+.panel{background:var(--surf);border:1px solid var(--border);border-radius:4px;padding:1.25rem;}
+.panel-inset{background:var(--surf2);border:1px solid var(--border);border-radius:3px;padding:1rem;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:1rem;}
+.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;}
+.fig-caption{font-size:11px;color:var(--text3);margin-top:.625rem;line-height:1.5;font-style:italic;}
+.fig-caption b{font-style:normal;color:var(--text2);}
+
+/* ── PIPELINE ── */
+.pipe-row{display:flex;gap:0;border:1px solid var(--border);border-radius:3px;overflow:hidden;margin-bottom:.875rem;}
+.pipe-step{flex:1;padding:9px 6px;text-align:center;font-size:10.5px;background:var(--page);color:var(--text3);cursor:pointer;border-right:1px solid var(--border);transition:background .15s,color .15s;line-height:1.3;font-family:var(--sans);}
+.pipe-step:last-child{border-right:none;}
+.pipe-step:hover{background:var(--surf);color:var(--text2);}
+.pipe-step.active{background:var(--navy3);color:var(--navy);border-color:#bcd4eb;}
+.pipe-num{font-family:var(--mono);font-size:14px;font-weight:500;display:block;color:inherit;}
+.pipe-desc{background:var(--page);border:1px solid var(--border);border-radius:3px;padding:.875rem 1.25rem;font-size:13px;color:var(--text2);min-height:54px;line-height:1.7;}
+
+/* ── FORMULA ── */
+.formula{background:var(--surf);border:1px solid var(--border);border-left:3px solid var(--navy2);border-radius:3px;padding:.875rem 1.25rem;font-family:var(--mono);font-size:13px;color:var(--text2);overflow-x:auto;white-space:nowrap;margin:.875rem 0;}
+.formula .kw{color:var(--navy);}
+.formula .val{color:var(--green2);}
+
+/* ── TOGGLES ── */
+.gb{padding:3px 11px;border-radius:3px;font-size:11.5px;cursor:pointer;background:transparent;font-family:var(--sans);transition:opacity .2s;}
+.gb.on{opacity:1;}
+.gb.off{opacity:.28;}
+.gbtns{display:flex;gap:7px;flex-wrap:wrap;margin-top:.875rem;}
+
+/* ── BADGES ── */
+.badge{padding:1px 9px;border-radius:3px;font-size:11px;font-weight:600;font-family:var(--mono);}
+.badge-ok{background:var(--green3);color:var(--green);border:1px solid #86efac;}
+.badge-err{background:var(--red3);color:var(--red);border:1px solid #fca5a5;}
+
+/* ── LEGEND ── */
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--text3);}
+.li{display:flex;align-items:center;gap:5px;}
+.ld{width:14px;height:2.5px;border-radius:1px;}
+.ldot{width:8px;height:8px;border-radius:50%;}
+
+/* ── SR BAR ── */
+.sr-track{position:relative;height:12px;background:var(--surf2);border:1px solid var(--border);border-radius:2px;overflow:hidden;}
+.sr-fill{height:100%;border-radius:2px;transition:width .28s,background .28s;}
+.sr-thr{position:absolute;top:0;bottom:0;width:1px;background:var(--amber2);}
+
+/* ── BUTTONS ── */
+.btn{padding:5px 14px;font-size:12px;font-family:var(--sans);background:var(--page);color:var(--text2);border:1px solid var(--border2);border-radius:3px;cursor:pointer;transition:background .12s,border-color .12s;}
+.btn:hover{background:var(--surf);border-color:var(--border2);color:var(--text);}
+.btn-primary{background:var(--navy);color:#fff;border-color:var(--navy);}
+.btn-primary:hover{background:var(--navy2);border-color:var(--navy2);color:#fff;}
+
+/* ── TABLE ── */
+.tbl{width:100%;border-collapse:collapse;font-size:13px;}
+.tbl caption{font-family:var(--serif);font-size:12px;color:var(--text3);text-align:left;padding-bottom:.5rem;font-style:italic;}
+.tbl th{text-align:left;padding:7px 12px;color:var(--text3);font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;border-bottom:2px solid var(--border2);background:var(--surf);}
+.tbl td{padding:7px 12px;border-bottom:1px solid var(--border);color:var(--text2);font-size:13px;}
+.tbl tr:last-child td{border-bottom:none;}
+.tbl td:first-child{color:var(--text);font-weight:500;}
+.tbl .hi{color:var(--green2);font-weight:600;font-family:var(--mono);}
+.tbl .lo{color:var(--red2);font-family:var(--mono);}
+.tbl .mid{font-family:var(--mono);}
+
+/* ── SR BIG ── */
+.sr-big{font-family:var(--mono);font-size:34px;font-weight:500;line-height:1;}
+
+/* ── CALLOUT ── */
+.callout{border-left:3px solid var(--navy2);background:var(--navy3);padding:.75rem 1rem;border-radius:0 3px 3px 0;font-size:13px;color:var(--navy);line-height:1.65;margin:.875rem 0;}
+
+/* ── FOOTER ── */
+footer{border-top:2px solid var(--text);padding:1.5rem 2.5rem;max-width:860px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text3);}
+footer a{color:var(--navy2);text-decoration:none;}
+footer a:hover{text-decoration:underline;}
+
+canvas{display:block;}
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:var(--surf);}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+
+@media(max-width:700px){
+  .metrics-strip,.two-col,.three-col{grid-template-columns:1fr 1fr;}
+  .pipe-step{font-size:9px;}
+  nav,.page-body,.paper-header,.metrics-strip,footer{padding-left:1rem;padding-right:1rem;}
+}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-journal"><i>Interactive Paper Dashboard</i></div>
+  <div class="nav-links">
+    <a class="nav-link active" onclick="goTo('pipeline')">§1 Pipeline</a>
+    <a class="nav-link" onclick="goTo('stream')">§2 Live stream</a>
+    <a class="nav-link" onclick="goTo('decomp')">§3 Decomposition</a>
+    <a class="nav-link" onclick="goTo('sr')">§4 Sparsity ratio</a>
+    <a class="nav-link" onclick="goTo('results')">§5 Results</a>
+    <a class="nav-link" onclick="goTo('drift')">§6 Drift gate</a>
+  </div>
+  <div class="nav-pill">F1 = 0.98 · MIT-BIH</div>
+</nav>
+
+<!-- PAPER HEADER -->
+<div class="paper-header">
+  <div class="paper-kicker">Signal Processing &nbsp;·&nbsp; Edge Computing &nbsp;·&nbsp; Biomedical Engineering</div>
+  <h1 class="paper-title">A Low-Latency Gaussian Template Framework<br>for Real-Time ECG Anomaly Detection on Edge Devices</h1>
+  <p class="paper-abstract">
+    A lightweight, template-based framework for real-time anomaly detection in streaming physiological signals, targeting resource-constrained embedded and System-on-Chip implementations. Each cardiac beat is modeled using <b>five Gaussian functions</b> spanning the PQRST complex, providing a compact and interpretable representation suitable for low-memory online updates. Deviations are quantified using a <b>Sparsity Ratio (SR)</b> metric based on residual energy. A drift-aware refitting mechanism enables continuous adaptation without full reinitialization. Achieves <b>F1 = 0.98</b> on MIT-BIH Arrhythmia and <b>F1 = 0.91</b> on the European ST-T database, with per-beat latency under 1 ms on a Raspberry Pi 4B.
+  </p>
+</div>
+
+<!-- METRICS STRIP -->
+<div class="metrics-strip">
+  <div class="m-cell">
+    <div class="m-val" style="color:var(--green2);">0.98</div>
+    <div class="m-lbl">F1 score</div>
+    <div class="m-db">MIT-BIH Arrhythmia DB</div>
+  </div>
+  <div class="m-cell">
+    <div class="m-val" style="color:var(--green2);">0.91</div>
+    <div class="m-lbl">F1 score</div>
+    <div class="m-db">European ST-T Database</div>
+  </div>
+  <div class="m-cell">
+    <div class="m-val">&lt;1<span style="font-size:16px;color:var(--text3);"> ms</span></div>
+    <div class="m-lbl">per-beat latency</div>
+    <div class="m-db">Full pipeline · RPi 4B</div>
+  </div>
+  <div class="m-cell">
+    <div class="m-val">5</div>
+    <div class="m-lbl">Gaussian basis functions</div>
+    <div class="m-db">P · Q · R · S · T</div>
+  </div>
+</div>
+
+<!-- PAGE BODY -->
+<div class="page-body">
+
+<!-- §1 PIPELINE -->
+<div class="section" id="pipeline">
+  <div class="sec-hdr">
+    <span class="sec-num">§ 1</span>
+    <span class="sec-title">Detection pipeline</span>
+  </div>
+  <p class="sec-sub">The system comprises three integrated components: a low-dimensional Gaussian basis for morphology parameterization, a stable average reference template, and an adaptive online refitting mechanism. Click each stage to read its specification.</p>
+
+  <div class="pipe-row">
+    <div class="pipe-step active" onclick="selStep(0,this)"><span class="pipe-num">1</span>Bandpass<br>filter</div>
+    <div class="pipe-step" onclick="selStep(1,this)"><span class="pipe-num">2</span>R-peak<br>detect</div>
+    <div class="pipe-step" onclick="selStep(2,this)"><span class="pipe-num">3</span>Gaussian<br>fit</div>
+    <div class="pipe-step" onclick="selStep(3,this)"><span class="pipe-num">4</span>SR<br>compute</div>
+    <div class="pipe-step" onclick="selStep(4,this)"><span class="pipe-num">5</span>Threshold<br>check</div>
+  </div>
+  <div class="pipe-desc" id="pdesc"></div>
+
+  <div class="formula">
+    p[t; Θ] &nbsp;=&nbsp; <span class="kw">Σ</span><sub>k=1</sub><sup>K</sup>&nbsp; A<sub>k</sub> · exp&thinsp;(&thinsp;−(t − μ<sub>k</sub>)² / 2σ<sub>k</sub>²&thinsp;)
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="val">K = 5</span> &nbsp;(P, Q, R, S, T)
+  </div>
+  <p class="fig-caption"><b>Eq. 1.</b> Five-Gaussian beat model. Parameters Θ = {A<sub>k</sub>, μ<sub>k</sub>, σ<sub>k</sub>} are estimated per beat by nonlinear least-squares (Levenberg–Marquardt). The low-dimensional parameterization enables online refitting at negligible computational cost.</p>
+</div>
+
+<!-- §2 LIVE STREAM -->
+<div class="section" id="stream">
+  <div class="sec-hdr">
+    <span class="sec-num">§ 2</span>
+    <span class="sec-title">Live ECG stream — real-time anomaly detection</span>
+  </div>
+  <p class="sec-sub">A synthetic ECG is generated beat-by-beat using the five-Gaussian model. Press <em>Inject PVC</em> to embed a pathological premature ventricular contraction and observe the Sparsity Ratio spike past the detection threshold.</p>
+
+  <div class="panel">
+    <canvas id="ecgC" height="115" style="width:100%;"></canvas>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+      <div class="legend">
+        <div class="li"><div class="ld" style="background:var(--green2);"></div>Normal beat</div>
+        <div class="li"><div class="ld" style="background:var(--red2);"></div>PVC anomaly</div>
+        <div class="li"><div class="ld" style="background:var(--amber2);border-top:1px dashed var(--amber2);height:1px;"></div>SR threshold</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-primary" onclick="injectA()">Inject PVC</button>
+        <button class="btn" onclick="pauseE()" id="pbtn">Pause</button>
+      </div>
+    </div>
+    <div style="margin-top:12px;">
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:4px;">
+        <span>Sparsity Ratio &mdash; SR = Σm[t]² / Σs[t]²</span>
+        <span id="srv" style="font-family:var(--mono);color:var(--text2);">SR = 0.04</span>
+      </div>
+      <div class="sr-track">
+        <div id="srb" class="sr-fill" style="width:4%;background:var(--green2);"></div>
+        <div id="thl" class="sr-thr" style="left:15%;"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text3);margin-top:3px;">
+        <span>0.0 — perfect template match</span>
+        <span style="color:var(--amber2);">▲ anomaly threshold</span>
+        <span>1.0 — complete distortion</span>
+      </div>
+    </div>
+    <p class="fig-caption" style="margin-top:.75rem;"><b>Figure 2.</b> System response on a simulated ECG stream. Normal beats produce SR ≈ 0.04; injected PVC beats push SR to ≈ 0.92, well above the adaptive threshold. The consecutive-crossing gate suppresses spurious refit events.</p>
+  </div>
+</div>
+
+<!-- §3 DECOMPOSITION -->
+<div class="section" id="decomp">
+  <div class="sec-hdr">
+    <span class="sec-num">§ 3</span>
+    <span class="sec-title">Five-Gaussian morphological decomposition</span>
+  </div>
+  <p class="sec-sub">Each basis function k is assigned a one-to-one correspondence with a canonical ECG deflection. Toggle components below to inspect individual contributions. The black composite line is p[t; Θ] = Σ Aₖ Gₖ(t).</p>
+
+  <div class="panel">
+    <canvas id="gC" height="195" style="width:100%;"></canvas>
+    <div class="gbtns" id="gbtns">
+      <button class="gb on" onclick="tG(0,this)" style="color:#6d28d9;border:1px solid #a78bfa;">k=1 &thinsp;P-wave</button>
+      <button class="gb on" onclick="tG(1,this)" style="color:var(--green);border:1px solid #86efac;">k=2 &thinsp;Q-wave</button>
+      <button class="gb on" onclick="tG(2,this)" style="color:var(--red);border:1px solid #fca5a5;">k=3 &thinsp;R-peak</button>
+      <button class="gb on" onclick="tG(3,this)" style="color:#be185d;border:1px solid #f9a8d4;">k=4 &thinsp;S-wave</button>
+      <button class="gb on" onclick="tG(4,this)" style="color:var(--blue);border:1px solid #93c5fd;">k=5 &thinsp;T-wave</button>
+    </div>
+    <p class="fig-caption" style="margin-top:.75rem;"><b>Figure 2.</b> Five-Gaussian decomposition of a normal sinus beat. The choice K=5 is the minimum required to represent every physiologically meaningful deflection. K=3 yields F1 = 0.85; K=7 adds computational cost with no measurable accuracy gain.</p>
+  </div>
+
+  <div style="margin-top:1rem;" class="three-col">
+    <div class="panel-inset">
+      <div style="font-size:10.5px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.625rem;">Normal beat Θ</div>
+      <table style="width:100%;font-size:11.5px;font-family:var(--mono);border-collapse:collapse;">
+        <tr><th style="color:var(--text3);text-align:left;padding:2px 0;font-weight:400;font-size:10px;">k</th><th style="color:var(--text3);text-align:right;font-weight:400;font-size:10px;">A</th><th style="color:var(--text3);text-align:right;font-weight:400;font-size:10px;">μ</th><th style="color:var(--text3);text-align:right;font-weight:400;font-size:10px;">σ</th></tr>
+        <tr><td style="color:#6d28d9;padding:2px 0;">1 P</td><td style="text-align:right;color:var(--text2);">0.15</td><td style="text-align:right;color:var(--text2);">0.20</td><td style="text-align:right;color:var(--text2);">0.030</td></tr>
+        <tr><td style="color:var(--green);padding:2px 0;">2 Q</td><td style="text-align:right;color:var(--text2);">−0.10</td><td style="text-align:right;color:var(--text2);">0.35</td><td style="text-align:right;color:var(--text2);">0.020</td></tr>
+        <tr><td style="color:var(--red);padding:2px 0;">3 R</td><td style="text-align:right;color:var(--text2);">1.00</td><td style="text-align:right;color:var(--text2);">0.40</td><td style="text-align:right;color:var(--text2);">0.025</td></tr>
+        <tr><td style="color:#be185d;padding:2px 0;">4 S</td><td style="text-align:right;color:var(--text2);">−0.20</td><td style="text-align:right;color:var(--text2);">0.45</td><td style="text-align:right;color:var(--text2);">0.020</td></tr>
+        <tr><td style="color:var(--blue);padding:2px 0;">5 T</td><td style="text-align:right;color:var(--text2);">0.25</td><td style="text-align:right;color:var(--text2);">0.65</td><td style="text-align:right;color:var(--text2);">0.050</td></tr>
+      </table>
+    </div>
+    <div class="panel-inset">
+      <div style="font-size:10.5px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.625rem;">PVC anomaly Θ</div>
+      <table style="width:100%;font-size:11.5px;font-family:var(--mono);border-collapse:collapse;">
+        <tr><th style="color:var(--text3);text-align:left;padding:2px 0;font-weight:400;font-size:10px;">k</th><th style="color:var(--text3);text-align:right;font-weight:400;font-size:10px;">A</th><th style="color:var(--text3);text-align:right;font-weight:400;font-size:10px;">μ</th><th style="color:var(--text3);text-align:right;font-weight:400;font-size:10px;">σ</th></tr>
+        <tr><td style="color:#6d28d9;padding:2px 0;">1 P</td><td style="text-align:right;color:var(--red2);">0.00</td><td style="text-align:right;color:var(--text2);">0.20</td><td style="text-align:right;color:var(--text2);">0.030</td></tr>
+        <tr><td style="color:var(--green);padding:2px 0;">2 Q</td><td style="text-align:right;color:var(--text2);">−0.05</td><td style="text-align:right;color:var(--text2);">0.35</td><td style="text-align:right;color:var(--red2);">0.040</td></tr>
+        <tr><td style="color:var(--red);padding:2px 0;">3 R</td><td style="text-align:right;color:var(--red2);">1.50</td><td style="text-align:right;color:var(--text2);">0.42</td><td style="text-align:right;color:var(--red2);">0.060</td></tr>
+        <tr><td style="color:#be185d;padding:2px 0;">4 S</td><td style="text-align:right;color:var(--red2);">−0.50</td><td style="text-align:right;color:var(--text2);">0.55</td><td style="text-align:right;color:var(--red2);">0.040</td></tr>
+        <tr><td style="color:var(--blue);padding:2px 0;">5 T</td><td style="text-align:right;color:var(--red2);">−0.15</td><td style="text-align:right;color:var(--text2);">0.65</td><td style="text-align:right;color:var(--red2);">0.070</td></tr>
+      </table>
+    </div>
+    <div class="panel-inset">
+      <div style="font-size:10.5px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.625rem;">Ablation — K sensitivity</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.65;">K=5 is the minimum set needed to represent every canonical ECG deflection. Fitting converges in &lt;0.1% failure rate; fallback to median template adds zero latency.</div>
+      <div style="margin-top:.75rem;display:flex;flex-direction:column;gap:5px;">
+        <div style="display:flex;justify-content:space-between;font-size:11px;font-family:var(--mono);padding:3px 8px;background:var(--green3);border:1px solid #bbf7d0;border-radius:2px;"><span style="color:var(--green);">K = 5 ★</span><span style="color:var(--green2);">F1 0.98</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;font-family:var(--mono);padding:3px 8px;background:var(--surf2);border:1px solid var(--border);border-radius:2px;"><span style="color:var(--text3);">K = 3</span><span style="color:var(--text2);">F1 0.85</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;font-family:var(--mono);padding:3px 8px;background:var(--surf2);border:1px solid var(--border);border-radius:2px;"><span style="color:var(--text3);">K = 7</span><span style="color:var(--text2);">F1 0.97</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- §4 SR -->
+<div class="section" id="sr">
+  <div class="sec-hdr">
+    <span class="sec-num">§ 4</span>
+    <span class="sec-title">Sparsity ratio metric</span>
+  </div>
+  <p class="sec-sub">The Sparsity Ratio quantifies morphological deviation as the fraction of beat energy unexplained by the template. The shaded region in each panel is the residual m[t] = s[t] − p̂[t]; the dashed line is the reference template p̂[t].</p>
+
+  <div class="two-col">
+    <div class="panel">
+      <div style="font-size:11px;color:var(--text3);margin-bottom:8px;font-style:italic;">Normal beat — template match</div>
+      <canvas id="nC" height="130" style="width:100%;"></canvas>
+      <div style="margin-top:12px;display:flex;align-items:center;gap:12px;">
+        <span class="sr-big" style="color:var(--green2);">0.04</span>
+        <div><div><span class="badge badge-ok">Normal</span></div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px;">4% of energy unexplained</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div style="font-size:11px;color:var(--text3);margin-bottom:8px;font-style:italic;">PVC anomalous beat — large residual</div>
+      <canvas id="aC" height="130" style="width:100%;"></canvas>
+      <div style="margin-top:12px;display:flex;align-items:center;gap:12px;">
+        <span class="sr-big" style="color:var(--red2);">0.92</span>
+        <div><div><span class="badge badge-err">Anomaly flagged</span></div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px;">92% of energy unexplained</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="formula" style="margin-top:1rem;">
+    SR<sub>i</sub> &nbsp;=&nbsp; <span class="kw">Σ</span><sub>t</sub> m<sub>i</sub>[t]² &nbsp;/&nbsp; <span class="kw">Σ</span><sub>t</sub> s<sub>i</sub>[t]²
+    &nbsp;&nbsp;&nbsp;&nbsp;where &nbsp; m<sub>i</sub>[t] = s<sub>i</sub>[t] − p̂[t]
+  </div>
+
+  <div class="callout">
+    <strong>Robust threshold estimation (3 steps):</strong> (1) Compute SR<sub>i</sub> for all N calibration beats. &nbsp;(2) Tukey fence removes outliers: SR<sub>i</sub> &gt; Q<sub>75</sub> + 1.5·IQR. &nbsp;(3) T<sub>anomaly</sub> = pct<sub>p</sub>({SR<sub>i</sub>}<sub>clean</sub>) × M. &nbsp; The original max×M formulation is fragile; a single noisy calibration beat can inflate the threshold and cause missed detections.
+  </div>
+</div>
+
+<!-- §5 RESULTS -->
+<div class="section" id="results">
+  <div class="sec-hdr">
+    <span class="sec-num">§ 5</span>
+    <span class="sec-title">Comparative evaluation</span>
+  </div>
+  <p class="sec-sub">All models are evaluated on three held-out test records per database (Records 106, 108, 119 for MIT-BIH; e0103–e0105 for European ST-T; 801–803 for Supraventricular), withheld entirely from hyperparameter selection.</p>
+
+  <div class="two-col">
+    <div class="panel">
+      <div style="font-size:11px;color:var(--text3);margin-bottom:10px;font-style:italic;">Figure 6. F1-score by model and dataset</div>
+      <div class="legend" style="margin-bottom:10px;">
+        <div class="li"><div class="ldot" style="background:var(--green2);"></div>Gaussian (proposed)</div>
+        <div class="li"><div class="ldot" style="background:#1d4ed8;"></div>Compact CNN</div>
+        <div class="li"><div class="ldot" style="background:#78716c;"></div>LSTM</div>
+        <div class="li"><div class="ldot" style="background:var(--red2);"></div>SVM</div>
+      </div>
+      <div style="position:relative;height:210px;">
+        <canvas id="f1Ch" role="img" aria-label="Grouped bar chart. MIT-BIH: Gaussian 0.98, CNN 0.85, LSTM 0.67, SVM 0.61. European ST-T: Gaussian 0.91, CNN 0.85, LSTM 0.82, SVM 0.05. Supraventricular: Gaussian 0.47, CNN 0.30, LSTM 0.01, SVM 0.30.">F1 scores by model and dataset.</canvas>
+      </div>
+    </div>
+    <div class="panel">
+      <div style="font-size:11px;color:var(--text3);margin-bottom:10px;font-style:italic;">Figure 7. Per-beat latency — log scale (ms)</div>
+      <div style="position:relative;height:130px;">
+        <canvas id="latCh" role="img" aria-label="Horizontal log-scale bars. LSTM ~100ms, SVM ~2ms, Gaussian 0.01ms.">Latency comparison.</canvas>
+      </div>
+      <div style="height:1px;background:var(--border);margin:.875rem 0;"></div>
+      <div style="font-size:11px;color:var(--text3);margin-bottom:.5rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Table V — F1 score summary</div>
+      <table class="tbl">
+        <thead><tr><th>Model</th><th>MIT-BIH</th><th>Eur. ST-T</th><th>Supraven.</th></tr></thead>
+        <tbody>
+          <tr><td>Gaussian <em>(ours)</em></td><td class="hi">0.98</td><td class="hi">0.91</td><td class="mid">0.47</td></tr>
+          <tr><td>Compact CNN</td><td class="mid">0.85</td><td class="mid">0.85</td><td class="mid">0.30</td></tr>
+          <tr><td>LSTM</td><td class="mid">0.67</td><td class="mid">0.82</td><td class="lo">0.01</td></tr>
+          <tr><td>SVM</td><td class="mid">0.61</td><td class="lo">0.05</td><td class="mid">0.30</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="margin-top:1rem;" class="three-col">
+    <div class="panel-inset">
+      <div style="font-size:10.5px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px;">MIT-BIH — PVC beats</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.65;">High-energy PVC beats produce sharp SR spikes. The Gaussian SR directly measures template deviation — more reliably than reconstruction-error baselines.</div>
+      <div style="margin-top:8px;font-size:11px;font-family:var(--mono);color:var(--text3);">Anomaly rate: 25.7%</div>
+    </div>
+    <div class="panel-inset">
+      <div style="font-size:10.5px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px;">European ST-T — gradual drift</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.65;">SVM fails (F1=0.05) since its fixed decision boundary cannot follow gradual ST shifts. The percentile threshold adapts to the calibration noise floor.</div>
+      <div style="margin-top:8px;font-size:11px;font-family:var(--mono);color:var(--text3);">Anomaly rate: 2.0%</div>
+    </div>
+    <div class="panel-inset">
+      <div style="font-size:10.5px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px;">Supraventricular — limitation</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.65;">Subtle P-wave distortions leave QRS intact. Since QRS contributes ~90% of energy, SR stays artificially low — the <em>energy dilution effect</em>. A known boundary condition.</div>
+      <div style="margin-top:8px;font-size:11px;font-family:var(--mono);color:var(--text3);">Anomaly rate: 13.3%</div>
+    </div>
+  </div>
+</div>
+
+<!-- §6 DRIFT GATE -->
+<div class="section" id="drift">
+  <div class="sec-hdr">
+    <span class="sec-num">§ 6</span>
+    <span class="sec-title">Adaptive drift gate</span>
+  </div>
+  <p class="sec-sub">The <em>adaptation–detection dilemma</em>: if the model updates in response to an anomalous beat, the detection signature is erased. The drift gate resolves this by requiring n<sub>c</sub>=3 consecutive crossings of the lower threshold α·T before triggering a refit, while a single crossing above T triggers an alert.</p>
+
+  <div class="panel">
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px;font-style:italic;">Figure 5. System response across a 48-beat stream. Drift events (amber) trigger template refitting; isolated anomalous beats (red) are flagged and blocked from updating the template.</div>
+    <canvas id="dgC" height="165" style="width:100%;"></canvas>
+    <div class="legend" style="margin-top:10px;">
+      <div class="li"><div class="ldot" style="background:var(--green2);"></div>Normal (SR stable)</div>
+      <div class="li"><div class="ldot" style="background:var(--amber2);"></div>Drift → template refit</div>
+      <div class="li"><div class="ldot" style="background:var(--red2);"></div>Anomaly → refit blocked</div>
+    </div>
+  </div>
+
+  <div style="margin-top:1rem;" class="two-col">
+    <div class="panel-inset">
+      <div style="font-size:10.5px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.625rem;">Gate hyperparameters</div>
+      <div style="font-family:var(--mono);font-size:12.5px;color:var(--text2);line-height:2.1;">
+        T<sub>drift</sub> = <span style="color:var(--amber2);">α</span> · T<sub>anomaly</sub><br>
+        <span style="color:var(--amber2);">α = 0.4</span> &emsp;(sensitivity ratio)<br>
+        n<sub>c</sub> = 3 &emsp;(consecutive crossings)
+      </div>
+      <div style="font-size:11.5px;color:var(--text3);margin-top:.75rem;line-height:1.6;">Without gate: 3,197 refits per 10,000 beats. With n<sub>c</sub>=3: average <strong style="color:var(--text2);">2 refits</strong> per 2,000 beats.</div>
+    </div>
+    <div class="panel-inset">
+      <div style="font-size:10.5px;color:var(--text3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.625rem;">Gap analysis — Table I</div>
+      <table class="tbl" style="font-size:11.5px;">
+        <thead><tr><th>Approach</th><th>No labels</th><th>Online</th><th>&lt;1 ms</th></tr></thead>
+        <tbody>
+          <tr><td>Rule-based</td><td style="color:var(--green2);">✓</td><td style="color:var(--red2);">✗</td><td style="color:var(--green2);">✓</td></tr>
+          <tr><td>SVM</td><td style="color:var(--green2);">✓</td><td style="color:var(--red2);">✗</td><td style="color:var(--green2);">✓</td></tr>
+          <tr><td>LSTM</td><td style="color:var(--green2);">✓</td><td style="color:var(--red2);">✗</td><td style="color:var(--red2);">✗</td></tr>
+          <tr><td>Deep CNN</td><td style="color:var(--red2);">✗</td><td style="color:var(--red2);">✗</td><td style="color:var(--red2);">✗</td></tr>
+          <tr><td><strong>Proposed</strong></td><td style="color:var(--green2);">✓</td><td style="color:var(--green2);">✓</td><td style="color:var(--green2);">✓</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+</div><!-- /page-body -->
+
+<footer>
+  <span><em>A Low-Latency Gaussian Template Framework for Real-Time ECG Anomaly Detection on Edge Devices</em> &mdash; Interactive Dashboard</span>
+  <span>Datasets: <a href="https://physionet.org">PhysioNet</a> (MIT-BIH · European ST-T · Supraventricular)</span>
+</footer>
+
+<script>
+const G=(t,A,mu,s)=>A*Math.exp(-((t-mu)*(t-mu))/(2*s*s));
+const NP=[{A:.15,mu:.2,s:.03},{A:-.1,mu:.35,s:.02},{A:1.0,mu:.40,s:.025},{A:-.2,mu:.45,s:.02},{A:.25,mu:.65,s:.05}];
+const AP=[{A:.0,mu:.2,s:.03},{A:-.05,mu:.35,s:.04},{A:1.5,mu:.42,s:.06},{A:-.5,mu:.55,s:.04},{A:-.15,mu:.65,s:.07}];
+const GCOLS=['#7c3aed','#166534','#991b1b','#be185d','#1d4ed8'];
+const gShow=[true,true,true,true,true];
+
+function beatSig(ps,n=220){
+  return Array.from({length:n},(_,i)=>{const t=i/(n-1);let v=0;ps.forEach(p=>v+=G(t,p.A,p.mu,p.s));return v;});
+}
+
+// nav scroll
+function goTo(id){document.getElementById(id).scrollIntoView({behavior:'smooth',block:'start'});}
+window.addEventListener('scroll',()=>{
+  const ids=['pipeline','stream','decomp','sr','results','drift'];
+  const lnks=document.querySelectorAll('.nav-link');
+  let cur=0;
+  ids.forEach((s,i)=>{const el=document.getElementById(s);if(el&&el.getBoundingClientRect().top<=70)cur=i;});
+  lnks.forEach((l,i)=>l.classList.toggle('active',i===cur));
+});
+
+// pipeline
+const stepD=[
+  "Zero-phase 4th-order Butterworth bandpass filter (0.5–40 Hz). Suppresses baseline wander and high-frequency EMG noise while preserving the clinically relevant P-QRS-T morphology. No amplitude normalization is applied before template construction — absolute energy information is preserved for the Sparsity Ratio metric.",
+  "Derivative-based QRS detection pipeline: bandpass filter → squaring → moving-window integration → adaptive thresholding. Each R-peak anchors a fixed-length beat window of L=288 samples (≈0.8 s at 360 Hz sampling rate). Window is wide enough for full P-QRS-T coverage at the lowest physiological heart rate; narrow enough to avoid overlap at 150 BPM.",
+  "Five Gaussian basis functions fitted per beat via Levenberg–Marquardt nonlinear least-squares. Initial centers placed heuristically at the R-peak (k=3) and fixed offsets for expected P/T positions. If the solver fails to converge (< 0.1% of beats), the system falls back to the robust median template, incurring no additional latency.",
+  "Sparsity Ratio SR = Σ m[t]² / Σ s[t]² where residual m[t] = s[t] − p̂[t]. Values near 0 indicate a beat consistent with the learned morphology; values near 1 indicate severe distortion. This deterministic physical measurement is inherently robust to the class imbalance characterizing all three evaluation datasets (anomaly rates 2–25.7%).",
+  "Robust threshold: Tukey-fence cleaned p-th percentile × safety margin M. Adaptive drift gate fires only after nₐ=3 consecutive SR crossings of α·T (α=0.4), separating slow physiological drift from sudden pathological events. Hyperparameters (N, M, p) are selected by grid search on 10 training records per database; no labels required at deployment time."
+];
+function selStep(i,el){
+  document.querySelectorAll('.pipe-step').forEach(s=>s.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('pdesc').textContent=stepD[i];
+}
+document.querySelector('.pipe-step.active').click();
+
+// gaussian decomp canvas
+function drawGauss(){
+  const c=document.getElementById('gC');
+  c.width=c.offsetWidth;
+  const ctx=c.getContext('2d'),W=c.width,H=c.height,n=320,pad=18;
+  const mn=-0.45,mx=1.45;
+  ctx.clearRect(0,0,W,H);
+  const fy=v=>pad+(1-(v-mn)/(mx-mn))*(H-2*pad);
+  const fx=i=>pad+i/(n-1)*(W-2*pad);
+  // zero line
+  ctx.strokeStyle='rgba(0,0,0,.1)';ctx.lineWidth=.5;
+  ctx.beginPath();ctx.moveTo(pad,fy(0));ctx.lineTo(W-pad,fy(0));ctx.stroke();
+  // components
+  NP.forEach((p,k)=>{
+    if(!gShow[k])return;
+    ctx.fillStyle=GCOLS[k]+'18';ctx.strokeStyle=GCOLS[k];ctx.lineWidth=1.2;
+    ctx.beginPath();
+    for(let i=0;i<n;i++){const t=i/(n-1);ctx.lineTo(fx(i),fy(G(t,p.A,p.mu,p.s)));}
+    ctx.lineTo(fx(n-1),fy(0));ctx.lineTo(fx(0),fy(0));ctx.closePath();
+    ctx.fill();ctx.stroke();
+  });
+  // composite
+  ctx.strokeStyle='#1c1917';ctx.lineWidth=2;
+  ctx.beginPath();
+  for(let i=0;i<n;i++){
+    const t=i/(n-1);let v=0;
+    NP.forEach((p,k)=>{if(gShow[k])v+=G(t,p.A,p.mu,p.s);});
+    i===0?ctx.moveTo(fx(i),fy(v)):ctx.lineTo(fx(i),fy(v));
+  }
+  ctx.stroke();
+  // labels
+  const labs=['P','Q','R','S','T'],lYO=[.27,-.19,1.1,-.32,.38];
+  NP.forEach((p,k)=>{
+    if(!gShow[k])return;
+    ctx.fillStyle=GCOLS[k];ctx.font='500 13px Lora,serif';ctx.textAlign='center';
+    ctx.fillText(labs[k],fx(p.mu*(n-1)),fy(lYO[k])-3);
+  });
+}
+drawGauss();
+function tG(k,btn){gShow[k]=!gShow[k];btn.classList.toggle('on');btn.classList.toggle('off');drawGauss();}
+
+// beat canvases
+function drawBeat(id,params,col){
+  const c=document.getElementById(id);c.width=c.offsetWidth;
+  const ctx=c.getContext('2d'),W=c.width,H=c.height,n=220,pad=12;
+  const sig=beatSig(params,n),tmpl=beatSig(NP,n);
+  const all=[...sig,...tmpl];
+  const mn=Math.min(...all,-.4),mx=Math.max(...all,1.25);
+  const fy=v=>pad+(1-(v-mn)/(mx-mn))*(H-2*pad);
+  const fx=i=>pad+i/(n-1)*(W-2*pad);
+  // residual fill
+  ctx.fillStyle=col+'18';
+  ctx.beginPath();
+  ctx.moveTo(fx(0),fy(tmpl[0]));
+  for(let i=1;i<n;i++)ctx.lineTo(fx(i),fy(tmpl[i]));
+  for(let i=n-1;i>=0;i--)ctx.lineTo(fx(i),fy(sig[i]));
+  ctx.closePath();ctx.fill();
+  // template
+  ctx.strokeStyle='rgba(0,0,0,.22)';ctx.lineWidth=1;ctx.setLineDash([5,3]);
+  ctx.beginPath();tmpl.forEach((v,i)=>i===0?ctx.moveTo(fx(i),fy(v)):ctx.lineTo(fx(i),fy(v)));ctx.stroke();
+  ctx.setLineDash([]);
+  // signal
+  ctx.strokeStyle=col;ctx.lineWidth=2;
+  ctx.beginPath();sig.forEach((v,i)=>i===0?ctx.moveTo(fx(i),fy(v)):ctx.lineTo(fx(i),fy(v)));ctx.stroke();
+}
+drawBeat('nC',NP,'#15803d');
+drawBeat('aC',AP,'#b91c1c');
+
+// live ECG
+const ecgC=document.getElementById('ecgC');
+ecgC.width=ecgC.offsetWidth;
+const ec=ecgC.getContext('2d'),EW=ecgC.width,EH=ecgC.height;
+let buf=[],aPend=false,ePause=false,beatT='normal',sIdx=0;
+const SPB=160;
+function gSamp(ph,tp){
+  const ps=tp==='anomaly'?AP:NP;
+  let v=0;ps.forEach(p=>v+=G(ph,p.A,p.mu,p.s));
+  return v+(Math.random()-.5)*.016;
+}
+function calcSR(tp){
+  const s=beatSig(tp==='anomaly'?AP:NP,80),t=beatSig(NP,80);
+  let r=0,tot=0;s.forEach((v,i)=>{r+=(v-t[i])*(v-t[i]);tot+=v*v;});
+  return tot>0?r/tot:0;
+}
+function drawECG(){
+  ec.clearRect(0,0,EW,EH);
+  // grid
+  ec.strokeStyle='rgba(0,0,0,.05)';ec.lineWidth=.5;
+  for(let x=0;x<EW;x+=50){ec.beginPath();ec.moveTo(x,0);ec.lineTo(x,EH);ec.stroke();}
+  for(let y=0;y<EH;y+=28){ec.beginPath();ec.moveTo(0,y);ec.lineTo(EW,y);ec.stroke();}
+  if(buf.length<2)return;
+  const midY=EH*.47,sY=EH*.3;
+  // threshold ref line
+  ec.strokeStyle='rgba(180,83,9,.25)';ec.lineWidth=.7;ec.setLineDash([6,4]);
+  ec.beginPath();ec.moveTo(0,midY-0.15*sY*4);ec.lineTo(EW,midY-0.15*sY*4);ec.stroke();
+  ec.setLineDash([]);
+  // signal
+  let segS=0,cT=buf[0].t;
+  function dSeg(a,b,tp){
+    if(a>=b)return;
+    ec.strokeStyle=tp==='anomaly'?'#b91c1c':'#15803d';ec.lineWidth=1.8;
+    ec.beginPath();
+    for(let i=a;i<=b;i++){const x=i/(buf.length-1)*EW,y=midY-buf[i].v*sY;i===a?ec.moveTo(x,y):ec.lineTo(x,y);}
+    ec.stroke();
+  }
+  for(let i=1;i<buf.length;i++){
+    if(buf[i].t!==cT||i===buf.length-1){dSeg(segS,i===buf.length-1?i:i-1,cT);segS=i-1;cT=buf[i].t;}
+  }
+}
+function ecgTick(){
+  if(!ePause){
+    const t=sIdx/SPB;
+    if(t>=1){
+      sIdx=0;
+      if(aPend){beatT='anomaly';aPend=false;}else if(beatT==='anomaly')beatT='normal';
+      const sr=calcSR(beatT);
+      document.getElementById('srb').style.width=Math.min(sr,1)*100+'%';
+      document.getElementById('srb').style.background=sr>.15?'#b91c1c':'#15803d';
+      document.getElementById('srv').textContent='SR = '+sr.toFixed(2);
+    }
+    buf.push({v:gSamp(t,beatT),t:beatT});
+    if(buf.length>EW)buf.shift();
+    sIdx++;drawECG();
+  }
+  requestAnimationFrame(ecgTick);
+}
+for(let i=0;i<100;i++){const t=(i%SPB)/SPB;buf.push({v:gSamp(t,'normal'),t:'normal'});}
+ecgTick();
+function injectA(){aPend=true;}
+function pauseE(){ePause=!ePause;document.getElementById('pbtn').textContent=ePause?'Resume':'Pause';}
+
+// chart defaults
+const TICK='#a8a29e',GRID='rgba(0,0,0,.07)';
+const TTP={backgroundColor:'#1c1917',borderColor:'#d9d4cc',borderWidth:1,titleColor:'#f5f4f1',bodyColor:'#a8a29e'};
+
+// F1 chart
+new Chart(document.getElementById('f1Ch'),{
+  type:'bar',
+  data:{
+    labels:['MIT-BIH arrhythmia','European ST-T','Supraventricular'],
+    datasets:[
+      {label:'Gaussian',data:[.98,.91,.47],backgroundColor:'#15803d'},
+      {label:'CNN',data:[.85,.85,.30],backgroundColor:'#1d4ed8'},
+      {label:'LSTM',data:[.67,.82,.01],backgroundColor:'#78716c'},
+      {label:'SVM',data:[.61,.05,.30],backgroundColor:'#b91c1c'}
+    ]
+  },
+  options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false},tooltip:{...TTP,callbacks:{label:d=>d.dataset.label+': '+d.raw.toFixed(2)}}},
+    scales:{
+      x:{grid:{color:GRID},ticks:{color:TICK,font:{size:11,family:'Source Sans 3'}}},
+      y:{min:0,max:1.05,grid:{color:GRID},ticks:{color:TICK,font:{size:11},callback:v=>v.toFixed(1)}}
+    }
+  }
+});
+
+// latency chart
+new Chart(document.getElementById('latCh'),{
+  type:'bar',
+  data:{
+    labels:['LSTM','SVM',['Proposed','Gaussian']],
+    datasets:[{data:[100,2,0.01],backgroundColor:['#78716c','#b91c1c','#15803d']}]
+  },
+  options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false},tooltip:{...TTP,callbacks:{label:d=>d.raw+' ms'}}},
+    scales:{
+      x:{type:'logarithmic',min:.005,max:800,grid:{color:GRID},
+        ticks:{color:TICK,font:{size:10},callback:v=>{if([.01,.1,1,10,100].includes(+v.toFixed(3)))return v+' ms';return '';}}},
+      y:{grid:{display:false},ticks:{color:TICK,font:{size:11,family:'Source Sans 3'}}}
+    }
+  }
+});
+
+// drift gate canvas
+(function(){
+  const c=document.getElementById('dgC');c.width=c.offsetWidth;
+  const ctx=c.getContext('2d'),W=c.width,H=c.height;
+  const pl=40,pr=10,pt=16,pb=32;
+  const iw=W-pl-pr,ih=H-pt-pb;
+  const N=48;
+  ctx.clearRect(0,0,W,H);
+  // axes
+  ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=.5;
+  ctx.beginPath();ctx.moveTo(pl,pt);ctx.lineTo(pl,pt+ih);ctx.lineTo(pl+iw,pt+ih);ctx.stroke();
+  // grid + labels
+  [0,.2,.4,.6,.8,1.0].forEach(v=>{
+    const y=pt+ih*(1-v);
+    ctx.strokeStyle='rgba(0,0,0,.06)';ctx.lineWidth=.5;
+    ctx.beginPath();ctx.moveTo(pl,y);ctx.lineTo(pl+iw,y);ctx.stroke();
+    ctx.fillStyle='#a8a29e';ctx.font='10px JetBrains Mono,monospace';ctx.textAlign='right';
+    ctx.fillText(v.toFixed(1),pl-5,y+3);
+  });
+  const fy=v=>pt+ih*(1-Math.min(v,1));
+  const fx=i=>pl+i/(N-1)*iw;
+  // thresholds
+  const aT=.15,dT=.06;
+  ctx.setLineDash([5,4]);
+  ctx.strokeStyle='#b91c1c';ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.moveTo(pl,fy(aT));ctx.lineTo(pl+iw,fy(aT));ctx.stroke();
+  ctx.strokeStyle='#b45309';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(pl,fy(dT));ctx.lineTo(pl+iw,fy(dT));ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#b91c1c';ctx.font='10.5px Source Sans 3,sans-serif';ctx.textAlign='left';
+  ctx.fillText('anomaly threshold  T',pl+4,fy(aT)-4);
+  ctx.fillStyle='#b45309';
+  ctx.fillText('drift threshold  α·T  (α = 0.4)',pl+4,fy(dT)-4);
+  // data
+  const rng=(a,b)=>a+Math.random()*(b-a);
+  const pts=[];
+  for(let i=0;i<N;i++){
+    let v,tp;
+    if(i<9){v=rng(.02,.055);tp='normal';}
+    else if(i<17){v=rng(.058,.115)+(i-9)*.004;tp='drift';}
+    else if(i<21){v=rng(.02,.05);tp='normal';}
+    else if(i===21||i===22){v=rng(.72,.93);tp='anomaly';}
+    else if(i<31){v=rng(.02,.053);tp='normal';}
+    else if(i<39){v=rng(.06,.112)+(i-31)*.004;tp='drift';}
+    else{v=rng(.02,.05);tp='normal';}
+    pts.push({v:Math.min(v,1.05),tp});
+  }
+  // connecting line
+  ctx.lineWidth=.7;ctx.strokeStyle='rgba(0,0,0,.12)';
+  ctx.beginPath();pts.forEach((d,i)=>i===0?ctx.moveTo(fx(i),fy(d.v)):ctx.lineTo(fx(i),fy(d.v)));ctx.stroke();
+  // dots
+  const cols={normal:'#15803d',drift:'#b45309',anomaly:'#b91c1c'};
+  pts.forEach((d,i)=>{
+    ctx.fillStyle=cols[d.tp];ctx.strokeStyle=cols[d.tp]+'40';ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(fx(i),fy(d.v),4.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+  });
+  // annotations
+  [{i:9,lbl:'⟳ refit'},{i:31,lbl:'⟳ refit'}].forEach(({i,lbl})=>{
+    ctx.fillStyle='#b45309';ctx.font='500 10px Source Sans 3,sans-serif';ctx.textAlign='center';
+    ctx.fillText(lbl,fx(i+4),pt+9);
+  });
+  ctx.fillStyle='#b91c1c';ctx.font='500 10px Source Sans 3,sans-serif';ctx.textAlign='center';
+  ctx.fillText('✕ blocked',fx(22),fy(1.02));
+  // x axis
+  ctx.fillStyle='#a8a29e';ctx.font='10px JetBrains Mono,monospace';ctx.textAlign='center';
+  [0,10,20,30,47].forEach(i=>ctx.fillText(i,fx(i),pt+ih+15));
+  ctx.fillText('beat index',pl+iw/2,pt+ih+27);
+})();
+
+// resize
+let rt;
+window.addEventListener('resize',()=>{
+  clearTimeout(rt);
+  rt=setTimeout(()=>{
+    drawGauss();
+    drawBeat('nC',NP,'#15803d');
+    drawBeat('aC',AP,'#b91c1c');
+  },200);
+});
+</script>
+</body>
+</html>
